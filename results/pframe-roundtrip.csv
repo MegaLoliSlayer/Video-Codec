@@ -1,3 +1,0 @@
-Method,Candidates,ResidualMin,ResidualMax,MaxPixelError,ExactMatch
-FullSearch,23427,-107,101,0,1
-DiamondSearch,1595,-107,101,0,1
