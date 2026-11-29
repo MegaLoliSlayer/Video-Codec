@@ -8,6 +8,11 @@ width = header.Width;
 height = header.Height;
 frameCount = header.FrameCount;
 motionBlockSize = header.BlockSize;
+%Streams without a precision field store motion in whole pixels
+motionScale = 1;
+if isfield(header, 'MotionScale')
+    motionScale = header.MotionScale;
+end
 transformSize = 8;
 [quantSteps, ~] = codec.quantization.init_jpegWithBlockSize(transformSize, header.Quality);
 
@@ -43,7 +48,8 @@ for frameIndex = 1:frameCount
 
         vectors = reshape(values, motionBlockRows, motionBlockCols, 2);
         reference = reconstructed(:, :, frameIndex - 1);
-        prediction = double(codec.motion.compensateMotion(reference, vectors, motionBlockSize));
+        prediction = double(codec.motion.compensateMotion( ...
+            reference, vectors, motionBlockSize, motionScale));
     end
 
     if usesBands

@@ -1,13 +1,22 @@
 function [stats, reconstructed] = encodeVideo(inputFile, width, height, ...
-    frameCount, outputFolder, quality, estimateMotion, groupSize)
+    frameCount, outputFolder, quality, estimateMotion, groupSize, rdoStrength)
 %Encode an 8-bit luminance clip as one I-frame followed by P-frames
 
 if nargin < 8
     groupSize = 20;
 end
 
+if nargin < 9
+    rdoStrength = 0;
+end
+
 motionBlockSize = 16;
 searchRadius = 8;
+%HalfPel stores twice the pixel displacement so vectors remain integers
+motionScale = 1;
+if isequal(estimateMotion, @codec.motion.estimateHalfPel)
+    motionScale = 2;
+end
 transformSize = 8;
 coeffCount = transformSize^2;
 bandEdges = [1 2 7 22 65];
@@ -30,6 +39,10 @@ mkdir(outputFolder);
 header = struct('Width', width, 'Height', height, ...
     'FrameCount', frameCount, 'Quality', quality, 'BlockSize', motionBlockSize, ...
     'GroupSize', groupSize, 'BandEdges', bandEdges);
+%Record fractional precision for the decoder when half-pixel vectors are used
+if motionScale == 2
+    header.MotionScale = motionScale;
+end
 save(fullfile(outputFolder, 'header.mat'), 'header');
 
 inputId = fopen(inputFile, 'rb');
@@ -50,12 +63,19 @@ for frameIndex = 1:frameCount
         [vectors, counts] = estimateMotion(current, reference, motionBlockSize, searchRadius);
         motionRows(frameIndex - 1, :) = reshape(int8(vectors), 1, []);
         candidateCount = candidateCount + sum(counts, 'all');
-        prediction = double(codec.motion.compensateMotion(reference, vectors, motionBlockSize));
+        prediction = double(codec.motion.compensateMotion( ...
+            reference, vectors, motionBlockSize, motionScale));
     end
 
     residual = double(current) - prediction;
     coeffRows = codec.transform.block_dct(residual(padRows, padCols));
-    quantizedRows = round(coeffRows ./ quantSteps);
+    %Keep uniform quantization for the I-frame and apply RDOQ to P-frame residuals
+    if frameIndex > 1 && rdoStrength > 0
+        quantizedRows = codec.quantization.quantizeRdoq( ...
+            coeffRows, quantSteps, bandEdges, rdoStrength);
+    else
+        quantizedRows = round(coeffRows ./ quantSteps);
+    end
 
     %Buffer coefficient rows so each band shares a model across the group
     groupPosition = mod(frameIndex - 1, groupSize) + 1;

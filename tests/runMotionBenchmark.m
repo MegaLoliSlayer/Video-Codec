@@ -1,5 +1,5 @@
 function [summary, perFrame] = runMotionBenchmark(clipFile, width, height, frameCount)
-%RUNMOTIONBENCHMARK Compare full search and diamond search
+%RUNMOTIONBENCHMARK Compare full search and half-pixel refinement
 %With no arguments, test a synthetic block shifted four pixels
 %For a raw .y clip, pass its path relative to the repository root
 
@@ -32,8 +32,9 @@ end
 
 blockSize = 16;
 searchRadius = 8;
-methods = {@codec.motion.estimateMotion, @codec.motion.estimateDiamond};
-names = ["FullSearch"; "DiamondSearch"];
+methods = {@codec.motion.estimateMotion, @codec.motion.estimateHalfPel};
+names = ["FullSearch"; "HalfPel"];
+motionScales = [1 2];
 
 pairCount = size(frames, 3) - 1;
 methodCount = numel(methods);
@@ -45,10 +46,11 @@ motionMs = zeros(pairCount, methodCount);
 
 for method = 1:methodCount
     estimate = methods{method};
+    motionScale = motionScales(method);
 
-    % Warm up the estimator and compensator before timing.
+    %Warm up the estimator and compensator before timing
     vectors = estimate(frames(:, :, 2), frames(:, :, 1), blockSize, searchRadius);
-    codec.motion.compensateMotion(frames(:, :, 1), vectors, blockSize);
+    codec.motion.compensateMotion(frames(:, :, 1), vectors, blockSize, motionScale);
 
     for pair = 1:pairCount
         reference = frames(:, :, pair);
@@ -59,7 +61,7 @@ for method = 1:methodCount
         [vectors, counts] = estimate(current, reference, blockSize, searchRadius);
         searchMs(pair, method) = 1000 * toc(searchTimer);
 
-        prediction = codec.motion.compensateMotion(reference, vectors, blockSize);
+        prediction = codec.motion.compensateMotion(reference, vectors, blockSize, motionScale);
         residual = double(current) - double(prediction);
         motionMs(pair, method) = 1000 * toc(motionTimer);
 
@@ -69,7 +71,8 @@ for method = 1:methodCount
     end
 
     if synthetic
-        offset = reshape(vectors(2, 2, :), 1, 2);
+        %Report offsets in pixels for both search methods
+        offset = reshape(vectors(2, 2, :), 1, 2) / motionScale;
         fprintf('%s  vector [%d, %d]  expected [0, 4]\n', ...
             char(names(method)), offset(1), offset(2));
     end

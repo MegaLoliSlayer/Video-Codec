@@ -23,19 +23,22 @@ current = frames(:, :, 2);
 
 blockSize = 16;
 searchRadius = 8;
-methods = {@codec.motion.estimateMotion, @codec.motion.estimateDiamond};
-names = ["FullSearch"; "DiamondSearch"];
+methods = {@codec.motion.estimateMotion, @codec.motion.estimateHalfPel};
+names = ["FullSearch"; "HalfPel"];
+motionScales = [1 2];
 
-candidates = zeros(2, 1);
-residualMin = zeros(2, 1);
-residualMax = zeros(2, 1);
-maxPixelError = zeros(2, 1);
+methodCount = numel(methods);
+candidates = zeros(methodCount, 1);
+residualMin = zeros(methodCount, 1);
+residualMax = zeros(methodCount, 1);
+maxPixelError = zeros(methodCount, 1);
 
-for method = 1:numel(methods)
+for method = 1:methodCount
+    motionScale = motionScales(method);
     [packet, candidates(method)] = encodeMotion(current, reference, ...
-        methods{method}, blockSize, searchRadius);
+        methods{method}, blockSize, searchRadius, motionScale);
 
-    reconstructed = decodeMotion(reference, packet, blockSize);
+    reconstructed = decodeMotion(reference, packet, blockSize, motionScale);
 
     residualMin(method) = min(packet.Residual, [], 'all');
     residualMax(method) = max(packet.Residual, [], 'all');
@@ -51,9 +54,10 @@ disp(summary);
 writetable(summary, fullfile(repoRoot, 'results', 'pframe-roundtrip.csv'));
 end
 
-function [packet, candidates] = encodeMotion(current, reference, estimate, blockSize, searchRadius)
+function [packet, candidates] = encodeMotion(current, reference, estimate, ...
+    blockSize, searchRadius, motionScale)
 [vectors, counts] = estimate(current, reference, blockSize, searchRadius);
-prediction = codec.motion.compensateMotion(reference, vectors, blockSize);
+prediction = codec.motion.compensateMotion(reference, vectors, blockSize, motionScale);
 
 %Keep the sign of the residual when storing it
 packet.Vectors = int8(vectors);
@@ -61,8 +65,8 @@ packet.Residual = int16(double(current) - double(prediction));
 candidates = sum(counts, 'all');
 end
 
-function reconstructed = decodeMotion(reference, packet, blockSize)
+function reconstructed = decodeMotion(reference, packet, blockSize, motionScale)
 %Build the prediction using only the reference and transmitted vectors
-prediction = codec.motion.compensateMotion(reference, packet.Vectors, blockSize);
+prediction = codec.motion.compensateMotion(reference, packet.Vectors, blockSize, motionScale);
 reconstructed = uint8(double(prediction) + double(packet.Residual));
 end
