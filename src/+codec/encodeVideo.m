@@ -1,6 +1,7 @@
 function [stats, reconstructed] = encodeVideo(inputFile, width, height, ...
-    frameCount, outputFolder, quality, estimateMotion, groupSize, rdoStrength)
+    frameCount, outputFolder, quality, estimateMotion, groupSize, rdoStrength, onFrame)
 %Encode an 8-bit luminance clip as one I-frame followed by P-frames
+%Optional onFrame receives the index and local reconstruction of each frame
 
 if nargin < 8
     groupSize = 20;
@@ -8,6 +9,9 @@ end
 
 if nargin < 9
     rdoStrength = 0;
+end
+if nargin < 10
+    onFrame = [];
 end
 
 motionBlockSize = 16;
@@ -101,6 +105,9 @@ for frameIndex = 1:frameCount
         quantizedRows .* quantSteps, paddedHeight, paddedWidth);
     reconstructed(:, :, frameIndex) = ...
         uint8(prediction + decodedResidual(1:height, 1:width));
+    if ~isempty(onFrame)
+        onFrame(frameIndex, reconstructed(:, :, frameIndex));
+    end
 end
 
 fclose(inputId);

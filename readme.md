@@ -1,26 +1,36 @@
 # Video Codec
 
-The baseline uses integer Full Search and uniform quantization. The optimized codec refines the motion vectors to half-pixel precision and uses rate-distortion optimized quantization (RDOQ) for P-frame residuals.
+## Folder structure
 
-## Where things go
+- `data/` holds the input clips, including Foreman and Akiyo.
+- `src/+codec/` holds the encoder and decoder. The `+motion`, `+transform`, `+quantization`, and `+entropy` folders hold the code for each stage.
+- `tests/` holds `runCodecEvaluation.m`. Its `private/` folder holds the playback and results helpers.
+- `results/` holds the CSV tables and plots from the test, in one folder per clip and frame count.
 
-- `data/` holds the raw luminance clips we test with, including `foreman_qcif.y`
-- `tests/` holds the MATLAB scripts we use to run tests and benchmarks
-- `results/` holds benchmark tables and plots
-- `src/+codec/` holds the codec code
-  - `+motion/` has integer Full Search, half-pixel refinement, and motion compensation
-  - `+transform/` is for the forward and inverse 8 × 8 DCT
-  - `+quantization/` holds the uniform quantizer, RDOQ, and coefficient reconstruction
-  - `+entropy/` is for the arithmetic encoder and decoder
+## Run the test
 
-## Run the video benchmark
-
-Run this from the repository root in MATLAB.
+Open the project folder in MATLAB with Image Processing Toolbox and Communications Toolbox installed. Add the test folder to the MATLAB path once per session.
 
 ```matlab
 addpath('tests');
-runVideoBenchmark(fullfile('data', 'foreman_qcif.y'), 176, 144, 100, [10 30 50 70 90]);
 ```
 
-The benchmark reports bitrate, decoded PSNR, encoding time, and BD-rate for HalfPel with RDOQ against the Full Search baseline. This run saves
-`foreman_qcif-100-frames-benchmark.csv` and `foreman_qcif-100-frames-rate-distortion.png` in `results/`.
+### Foreman
+
+```matlab
+runCodecEvaluation(fullfile('data', 'foreman_qcif.y'), 176, 144, 100);
+```
+
+### Akiyo
+
+```matlab
+runCodecEvaluation(fullfile('data', 'akiyo_cif_60.y'), 352, 288, 60);
+```
+
+### Your own clip
+
+Put an 8-bit raw luminance (`.y`) clip in `data/`. Replace the filename, width, height, and frame count with your clip’s values.
+
+```matlab
+runCodecEvaluation(fullfile('data', 'my_clip.y'), 640, 480, 100);
+```

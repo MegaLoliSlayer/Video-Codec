@@ -1,5 +1,10 @@
-function reconstructed = decodeVideo(inputFolder)
+function reconstructed = decodeVideo(inputFolder, onFrame)
 %Reconstruct a luminance clip from its header, coefficients, and motion vectors
+%Optional onFrame receives the index and decoded luminance of each frame
+
+if nargin < 2
+    onFrame = [];
+end
 
 data = load(fullfile(inputFolder, 'header.mat'), 'header');
 header = data.header;
@@ -80,6 +85,9 @@ for frameIndex = 1:frameCount
     residual = codec.transform.block_idct( ...
         quantizedRows .* quantSteps, paddedHeight, paddedWidth);
     reconstructed(:, :, frameIndex) = uint8(prediction + residual(1:height, 1:width));
+    if ~isempty(onFrame)
+        onFrame(frameIndex, reconstructed(:, :, frameIndex));
+    end
 end
 
 if ~usesBands
