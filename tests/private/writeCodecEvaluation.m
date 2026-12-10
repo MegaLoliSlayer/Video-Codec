@@ -1,5 +1,5 @@
 function comparisons = writeCodecEvaluation(measurements, labels, outputDir, showFigures)
-%Save the measured points, quality sweeps and BD-rates against the first design
+%Save the measured points and plots, plus BD-rates when comparing designs
 
 labels = labels(:);
 if ~isfolder(outputDir)
@@ -110,9 +110,11 @@ for index = 1:count
         end
     end
 end
-comparisons = table(labels(2:end), repmat(labels(1), count, 1), low, high, bdRate, ...
+comparisons = table(labels(2:end, :), repmat(labels(1), count, 1), low, high, bdRate, ...
     'VariableNames', {'Design', 'Reference', 'MinPSNRdB', 'MaxPSNRdB', 'BDRatePct'});
-writetable(comparisons, fullfile(outputDir, 'bd-rate.csv'));
+if count > 0
+    writetable(comparisons, fullfile(outputDir, 'bd-rate.csv'));
+end
 exportgraphics(rd, fullfile(outputDir, 'rate-distortion.png'), 'Resolution', 180);
 exportgraphics(layout, fullfile(outputDir, 'quality-sweep.png'), 'Resolution', 180);
 if showFigures
@@ -120,6 +122,8 @@ if showFigures
     sweepFigure.Visible = 'on';
 end
 disp(measurements);
-disp(comparisons);
-fprintf('Saved tables and graphs to %s\n', outputDir);
+if count > 0
+    disp(comparisons);
+end
+fprintf('Saved evaluation results to %s\n', outputDir);
 end

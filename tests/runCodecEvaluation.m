@@ -1,11 +1,13 @@
-function [measurements, comparisons] = runCodecEvaluation(clipFile, width, height, frameCount, showPlayback)
-%Run the complete codec comparison on 100 Foreman frames by default
+function [measurements, comparisons] = runCodecEvaluation(clipFile, width, height, frameCount, showPlayback, options)
+%Compare four designs by default, or set Mode="final" to measure HalfPel + RDOQ
 arguments
     clipFile (1,1) string = fullfile('data', 'foreman_qcif.y')
     width (1,1) double {mustBeInteger,mustBePositive} = 176
     height (1,1) double {mustBeInteger,mustBePositive} = 144
     frameCount (1,1) double {mustBeInteger,mustBePositive} = 100
     showPlayback (1,1) logical = usejava('desktop')
+    options.Mode (1,1) string {mustBeMember(options.Mode, ["comparison", "final"])} = "comparison"
+    options.Qualities (1,:) double {mustBeInteger,mustBeInRange(options.Qualities,1,100)} = zeros(1,0)
 end
 
 root = fileparts(fileparts(mfilename('fullpath')));
@@ -17,14 +19,26 @@ original = readLuminance(clipFile, width, height, frameCount);
 scratch = tempname;
 mkdir(scratch);
 removeStreams = onCleanup(@() rmdir(scratch, 's'));
-checkComponents(scratch);
 
-labels = ["Full Search"; "Full Search + RDOQ"; "HalfPel"; "HalfPel + RDOQ"];
-estimators = {@codec.motion.estimateMotion, @codec.motion.estimateMotion, ...
-    @codec.motion.estimateHalfPel, @codec.motion.estimateHalfPel};
-strength = [0 0.15 0 0.15];
-qualities = [10 30 50 70 90];
-previewIndex = 3;
+finalOnly = options.Mode == "final";
+if finalOnly
+    labels = "HalfPel + RDOQ";
+    estimators = {@codec.motion.estimateHalfPel};
+    strength = 0.15;
+    defaultQualities = 50;
+else
+    checkComponents(scratch);
+    labels = ["Full Search"; "Full Search + RDOQ"; "HalfPel"; "HalfPel + RDOQ"];
+    estimators = {@codec.motion.estimateMotion, @codec.motion.estimateMotion, ...
+        @codec.motion.estimateHalfPel, @codec.motion.estimateHalfPel};
+    strength = [0 0.15 0 0.15];
+    defaultQualities = [10 30 50 70 90];
+end
+qualities = unique(options.Qualities);
+if isempty(qualities)
+    qualities = defaultQualities;
+end
+[~, previewIndex] = min(abs(qualities - 50));
 groupSize = 20;
 design = repelem(labels, numel(qualities));
 quality = repmat(qualities(:), numel(labels), 1);
@@ -38,7 +52,7 @@ if showPlayback
 end
 
 try
-    %Run Q50 first so all four decoded clips are available for replay early
+    %Run the preview quality first so replay can start early
     qualityOrder = [previewIndex, 1:previewIndex-1, previewIndex+1:numel(qualities)];
     for q = qualityOrder
         for d = 1:numel(labels)
@@ -80,11 +94,15 @@ try
         end
     end
 
-    measurements = table(design, quality, bits, bits / numel(original), psnrDb, candidates, matches, ...
+    measurements = table(design(:), quality, bits, bits / numel(original), psnrDb, candidates, matches, ...
         'VariableNames', {'Design','Quality','TotalBits','BitsPerPixel','DecodedPSNRdB', ...
         'MotionCandidates','EncoderDecoderMatch'});
     [~, clipName] = fileparts(clipFile);
-    output = fullfile(root, 'results', sprintf('%s-%d-frames', clipName, frameCount));
+    folderName = sprintf('%s-%d-frames', clipName, frameCount);
+    if finalOnly
+        folderName = [folderName '-final'];
+    end
+    output = fullfile(root, 'results', folderName);
     if ~isfolder(output)
         mkdir(output);
     end
